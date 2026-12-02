@@ -23,7 +23,7 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
 - [x] Mounted Franka Panda (`panda_link0`) onto Nova Carter (`chassis_link`) via `FixedJoint` at `(X: -0.19 m, Z: 0.48 m)`
 - [x] Configured multi-height pick-and-place warehouse workspace (two low arched tables + one taller packing workbench)
 - [x] Wired unified ROS 2 `/joint_states` (16-DOF) and `/joint_command` Action Graph (`/World/ROS_Franka_Joints`) for Nova Carter + Franka Panda
-- [ ] Build `mobile_manipulator_description` (combined URDF/Xacro + `robot_state_publisher` for live `panda_*` TF frames)
+- [x] Build `mobile_manipulator_description` (combined URDF/Xacro + `robot_state_publisher` for live `panda_*` TF frames)
 - [ ] Build `mobile_manipulator_control` (initial C++17 `ament_cmake` joint control node with YAML joint-limit clamping)
 
 <p align="center">
@@ -55,15 +55,12 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
 
 1. **Launch Simulation:** Open `sim/scenes/warehouse_scene.usda` in NVIDIA Isaac Sim 6.2.0 (requires local NVIDIA Isaac Sim 6.2 asset pack) and press **Play**.
 
-2. **Verify Manipulator Joint Bridge (`/joint_states` & `/joint_command`):**
+2. **Build & Visualize Robot Description (`URDF` + `TF`):**
    ```bash
-   # Inspect live 16-DOF feedback (Nova Carter base + 9 Franka arm/gripper joints)
-   ros2 topic echo /joint_states --once
-
-   # Send a test arm pose and close the gripper
-   ros2 topic pub --times 5 -r 10 /joint_command sensor_msgs/msg/JointState \
-     "{name: ['panda_joint1', 'panda_joint2', 'panda_joint3', 'panda_joint4', 'panda_joint5', 'panda_joint6', 'panda_joint7', 'panda_finger_joint1', 'panda_finger_joint2'], \
-       position: [0.5, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785, 0.0, 0.0]}"
+   cd ros2_ws
+   colcon build --symlink-install
+   source install/setup.bash
+   ros2 launch mobile_manipulator_description display.launch.py
    ```
 
 3. **Run 2D SLAM:** Launch `slam_toolbox` using the repository config:
