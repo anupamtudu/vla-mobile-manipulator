@@ -1,0 +1,72 @@
+slam_toolbox:
+  ros__parameters:
+    # Solver (keep as-is)
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # ROS Parameters
+    use_sim_time: true
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_link
+    scan_topic: /sim_2d_lidar/scan_clean
+    use_map_saver: true
+    mode: mapping
+
+    debug_logging: false
+    throttle_scans: 1
+    transform_publish_period: 0.02
+    map_update_interval: 1.5          # Faster RViz feedback under ~0.55 RTF
+    resolution: 0.05
+    restamp_tf: false
+    min_laser_range: 0.85             # Blocks chassis/arm self-hits
+    max_laser_range: 29.0             # Reaches perimeter walls from center of ~45x55 m hall
+    minimum_time_interval: 0.5
+    transform_timeout: 0.5            # Cushion for Isaac Sim RTF dips
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    enable_interactive_mode: true
+
+    # General & Scan Buffer
+    use_scan_matching: true
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.2      # Balanced keyframe density for a ~45x55 m floor
+    minimum_travel_heading: 0.35      # ~20 deg
+    check_min_dist_and_heading_precisely: false
+    scan_buffer_size: 20              # Keeps more recent wall context across open aisles
+    scan_buffer_maximum_scan_distance: 29.0  # Matches max_laser_range so walls stay in buffer
+    link_match_minimum_response_fine: 0.1
+    link_scan_maximum_distance: 2.0
+
+    # Loop Closure (wider search for big warehouse, stricter score to avoid pillar aliasing)
+    do_loop_closing: true
+    loop_search_maximum_distance: 6.0
+    loop_match_minimum_chain_size: 12
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.40
+    loop_match_minimum_response_fine: 0.55
+
+    # Correlation Parameters
+    correlation_search_space_dimension: 0.3
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Scan Matcher & Rastering
+    distance_variance_penalty: 1.5
+    angle_variance_penalty: 1.5
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true
+    min_pass_through: 2               # Preserves thin columns and table legs
+    occupancy_threshold: 0.1
