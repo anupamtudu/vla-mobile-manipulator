@@ -7,7 +7,8 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
 ## System Stack
 - **OS & Middleware:** Ubuntu 24.04 LTS, ROS 2 Jazzy
 - **Simulator:** NVIDIA Isaac Sim 6.2.0
-- **Control & Testing:** C++17 (`ament_cmake`), GoogleTest, GitHub Actions CI (`ros:jazzy-ros-base`)
+- **Navigation & Mapping:** Nav2 (MPPI controller, AMCL, `collision_monitor`), `slam_toolbox`, custom LiDAR `scan_sanitizer`
+- **Control & Testing:** C++17 (`ament_cmake`), GoogleTest, `ament_flake8`, GitHub Actions CI (`ros:jazzy-ros-base`)
 - **Hardware Baseline:** NVIDIA RTX 5060 Ti (16 GB VRAM)
 
 ## Roadmap
@@ -16,12 +17,30 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
 | :--- | :--- | :--- | :--- |
 | **`v0.1.0`** | **Base & 2D SLAM** | Nova Carter teleop, `/odom` + `/tf` graphs, `slam_toolbox` mapping | Completed |
 | **`v0.2.0`** | **Manipulator & C++17 Core** | Franka mount, unified `/joint_states` + `/joint_command`, URDF/TF tree, C++17 joint controller (`ament_cmake`), GTests & CI | Completed |
-| **`v0.3.0`** | **Autonomous Navigation** | Nav2 integration and custom C++17 planning/control benchmarks | In Progress |
-| **`v0.4.0`** | **Arm Motion Planning** | MoveIt 2 setup, collision-aware trajectory execution, and custom C++17 kinematics/IK | Planned |
+| **`v0.3.0`** | **Autonomous Navigation** | Standalone `mobile_manipulator_navigation` package, Nav2 (MPPI + AMCL + `collision_monitor`), `scan_sanitizer`, unified mapping/navigation launch stack | Completed |
+| **`v0.4.0`** | **Arm Motion Planning** | MoveIt 2 setup, collision-aware trajectory execution, and custom C++17 kinematics/IK | In Progress |
 | **`v0.5.0`** | **RGB-D Perception & Pick-and-Place** | RGB-D 3D object localization and deterministic closed-loop pick-and-place | Planned |
 | **`v0.6.0`** | **VLA Policy & Safety Watchdog** | Automated LeRobot data collection, ACT/SmolVLA fine-tuning, and C++ safety watchdog | Planned |
 
 ## Progress Log
+
+### `v0.3.0` — Autonomous Navigation
+- [x] Built standalone `mobile_manipulator_navigation` ROS 2 package (`config/`, `launch/`, `maps/`, `scripts/`) and migrated `nova_slam_params.yaml` into package config
+- [x] Implemented `scan_sanitizer.py` to filter raw `/sim_2d_lidar/scan` noise/self-hits and publish `/sim_2d_lidar/scan_clean` for both SLAM and Nav2
+- [x] Configured Nav2 (`nav2_params.yaml`) with MPPI local control (`FollowPath`), AMCL automatic spawn localization (`set_initial_pose`), global/local costmaps, and `collision_monitor` (`PolygonStop` on `/sim_2d_lidar/scan_clean`)
+- [x] Packaged static warehouse occupancy map (`maps/warehouse_scene_180.yaml`) for autonomous localization and corridor/maze traversal
+- [x] Created unified launch files: `navigation.launch.py` (includes `display.launch.py`, `scan_sanitizer.py`, and `nav2_bringup` with optional `use_display:=false`) and `mapping.launch.py` (`slam_toolbox`, `scan_sanitizer.py`, and gamepad teleop)
+- [x] Verified end-to-end autonomous navigation across the warehouse
+
+<p align="center">
+  <img src="media/nav2_autonomous_navigation_demo.gif" alt="Nav2 MPPI Autonomous Navigation in Isaac Sim 6.2.0 and RViz2" width="650" /><br>
+  <em>Autonomous Nav2 MPPI navigation in NVIDIA Isaac Sim 6.2.0 and RViz2.</em>
+</p>
+
+<p align="center">
+  <img src="ros2_ws/src/mobile_manipulator_navigation/maps/warehouse_scene_180.png" alt="Warehouse 2D Occupancy Map from Isaac Sim" width="500" /><br>
+  <em>Static 2D occupancy grid (<code>warehouse_scene_180.yaml</code>) generated with NVIDIA Isaac Sim's Occupancy Map Generator (Z-sliced to capture maze partitions, columns, forklifts, and workstation footprints cleanly at LiDAR height).</em>
+</p>
 
 ### `v0.2.0` — Manipulator & C++17 Core
 - [x] Mounted Franka Panda (`panda_link0`) onto Nova Carter (`chassis_link`) via `FixedJoint` at `(X: -0.19 m, Z: 0.48 m)`
@@ -71,16 +90,29 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
    source install/setup.bash
    colcon test --event-handlers console_direct+
    colcon test-result --verbose
+   ```
 
 2. **Launch Simulation:** Open `sim/scenes/warehouse_scene.usda` in NVIDIA Isaac Sim 6.2.0 (requires local NVIDIA Isaac Sim 6.2 asset pack) and press **Play**.
 
-3. **Visualize Robot Description (`URDF` + `TF`):**
+3. **Run Autonomous Navigation (Nav2 MPPI + AMCL + RViz2):**
    ```bash
    source ros2_ws/install/setup.bash
-   ros2 launch mobile_manipulator_description display.launch.py
+   ros2 launch mobile_manipulator_navigation navigation.launch.py
    ```
+   AMCL auto-localizes at Nova Carter's default spawn pose—select **2D Goal Pose** in RViz2 to send autonomous navigation targets. Pass `use_display:=false` to run headless without launching `display.launch.py`.
 
-4. **Run C++17 Arm Joint Controller:**
+4. **Run Live 2D SLAM Mapping (Joystick or Keyboard Teleop):**
+   ```bash
+   source ros2_ws/install/setup.bash
+   # Default: gamepad/joystick teleop
+   ros2 launch mobile_manipulator_navigation mapping.launch.py teleop:=joystick
+
+   # Or keyboard teleop (opens a dedicated terminal window for keystrokes)
+   ros2 launch mobile_manipulator_navigation mapping.launch.py teleop:=keyboard
+   ```
+   Pass `teleop:=none` to run `slam_toolbox` and `scan_sanitizer` without launching a teleop node. Run Step 6 (`display.launch.py`) in a second terminal to visualize the live map and robot model in RViz2.
+
+5. **Run C++17 Arm Joint Controller:**
    ```bash
    source ros2_ws/install/setup.bash
    ros2 launch mobile_manipulator_control joint_controller.launch.py
@@ -93,14 +125,11 @@ Autonomous mobile manipulation pipeline combining a **Nova Carter** base and a *
    ros2 topic pub --once /arm_preset std_msgs/msg/String "{data: 'home'}"
    ```
 
-5. **Run 2D SLAM:** Launch `slam_toolbox` from the repository root using the repository config:
+6. **Visualize Robot Description Standalone (`URDF` + `TF` Only):**
    ```bash
-   ros2 launch slam_toolbox online_async_launch.py \
-     use_sim_time:=True \
-     slam_params_file:=$(pwd)/config/slam/nova_slam_params.yaml
+   source ros2_ws/install/setup.bash
+   ros2 launch mobile_manipulator_description display.launch.py
    ```
-
-6. **Teleoperate Base:** Drive the robot by publishing velocity commands to `/cmd_vel` (tested with a gamepad via `teleop_twist_joy`; `teleop_twist_keyboard` also works).
 
 ## License & Third-Party Assets
 Original code and configurations in this repository are licensed under the [Apache-2.0 License](LICENSE). NVIDIA Isaac Sim environments and robot USD assets remain under their respective licenses and are not redistributed here.
